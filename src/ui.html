@@ -122,6 +122,9 @@ ul.items > li + li { border-top: 1px solid var(--border); }
 .c.event { border: 0; padding-left: 12px; }
 .c.event .b { font: 12px var(--mono); color: var(--mute); margin: 0; display: inline; }
 .reply { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.reply-actions { display: grid; gap: 6px; }
+.reply-btns { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 760px) { .reply { grid-template-columns: 1fr; } }
 .reply textarea { min-height: 44px; }
 a { color: var(--accent-2); }
 .fuel { margin-top: 18px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); display: grid; gap: 10px; }
@@ -414,7 +417,7 @@ function detail(d) {
     if (!Object.keys(patch).length) return toast('No changes');
     try { S.detail = await api('/items/' + d.id, { method: 'PATCH', body: patch }); await refreshItem(); toast('Saved'); } catch (e) { fail(e); }
   } }, 'Save');
-  const reply = h('textarea', { placeholder: 'Add a comment for Claude (or yourself)…  ⌘↵ to post' });
+  const reply = h('textarea', { placeholder: 'Add a comment for Claude (or yourself)…  ⌘↵ comment · ⇧⌘↵ comment and close' });
   const handTo = h('select', { 'aria-label': 'Then wait on' }, [['keep', 'keep waiting-on'], ['claude', '→ on Claude'], ['anish', '→ on me'], ['', '→ nobody']].map(([v, l]) => h('option', { value: v }, l)));
   const post = async () => {
     if (!reply.value.trim()) return;
@@ -422,7 +425,25 @@ function detail(d) {
     if (handTo.value !== 'keep') body.waiting_on = handTo.value;
     try { await api('/items/' + d.id + '/comments', { method: 'POST', body }); S.detail = await api('/items/' + d.id); await refreshItem(); } catch (e) { fail(e); }
   };
-  reply.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); });
+  // GitHub-style: comment and change status in one go. With no text it is a plain close/reopen.
+  const closing = d.status !== 'done';
+  const verb = closing ? 'Close' : 'Reopen';
+  reply.placeholder = `Add a comment for Claude (or yourself)…  ⌘↵ comment · ⇧⌘↵ comment and ${verb.toLowerCase()}`;
+  const postToggle = async () => {
+    const body = { status: closing ? 'done' : 'open' };
+    if (reply.value.trim()) body.comment = reply.value;
+    if (handTo.value !== 'keep') body.waiting_on = handTo.value;
+    try {
+      S.detail = await api('/items/' + d.id, { method: 'PATCH', body });
+      await refreshItem();
+      toast(closing ? 'Closed' : 'Reopened');
+    } catch (e) { fail(e); }
+  };
+  const toggleBtn = h('button', { class: 'btn', onclick: postToggle }, verb);
+  reply.addEventListener('input', () => { toggleBtn.textContent = reply.value.trim() ? `${verb} with comment` : verb; });
+  reply.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.shiftKey ? postToggle() : post(); }
+  });
 
   return h('div', { class: 'detail' },
     h('label', {}, 'Title', f.title),
@@ -441,7 +462,8 @@ function detail(d) {
         try { await api('/items/' + d.id, { method: 'DELETE' }); S.open = null; S.detail = null; await load(); toast('Deleted'); } catch (e) { fail(e); }
       } }, 'Delete')),
     h('div', { class: 'thread' }, d.comments.map(comment)),
-    h('div', { class: 'reply' }, reply, h('div', { style: 'display:grid;gap:6px' }, handTo, h('button', { class: 'btn primary', onclick: post }, 'Comment'))));
+    h('div', { class: 'reply' }, reply, h('div', { class: 'reply-actions' }, handTo,
+      h('div', { class: 'reply-btns' }, toggleBtn, h('button', { class: 'btn primary', onclick: post }, 'Comment')))));
 }
 
 function comment(c) {
