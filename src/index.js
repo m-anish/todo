@@ -26,14 +26,17 @@ const API_INDEX = {
     'POST   /api/projects                     {slug, name, description?, sort?}',
     'PATCH  /api/projects/:slug               {name?, description?, sort?, archived?, slug?}',
     'GET    /api/items?status=open|done|all&project=a,b&priority=0,1&waiting_on=claude&q=text&source=text&updated_since=ISO&limit=N',
-    'POST   /api/items                        {project, title, notes?, priority?, waiting_on?, source?, comment?} or an array of them',
+    'POST   /api/items                        {project, title, notes?, priority?, waiting_on?, source?, estimate_pct?, comment?} or an array of them',
     'GET    /api/items/:id                    item with its comment thread',
-    'PATCH  /api/items/:id                    {title?, notes?, priority?, status?, waiting_on?, project?, source?, comment?}',
+    'PATCH  /api/items/:id                    {title?, notes?, priority?, status?, waiting_on?, project?, source?, estimate_pct?, spent_pct?, comment?}',
+    '                                         estimate_pct / spent_pct: % of one 5-hour Claude window (null clears)',
     'POST   /api/items/:id/close              {comment?}',
     'POST   /api/items/:id/reopen             {comment?}',
     'DELETE /api/items/:id                    browser login only',
     'GET    /api/items/:id/comments',
     'POST   /api/items/:id/comments           {body, author?, waiting_on?}  author may be "claude:<label>" for service tokens',
+    'GET    /api/usage[?limit=N]                 latest Claude plan reading + history (5-hour, weekly, extra usage)',
+    'POST   /api/usage                        a get_usage result: {plan:{plan, windows:[{label, percentUsed, resetsAt}], extraUsage}}',
     'GET    /api/export',
   ],
 };
@@ -85,6 +88,24 @@ async function route(request, env) {
 
   // /api/summary — the "check back" view for Claude
   if (seg[0] === 'summary' && method === 'GET') return json(await summary(db));
+
+  // /api/usage — readings of the Claude plan's limits, posted by Claude sessions
+  if (seg[0] === 'usage' && seg.length === 1) {
+    if (method === 'GET') {
+      const limit = Math.min(Math.max(int(url.searchParams.get('limit') || 1, 'limit'), 1), 500);
+      const r = await db.prepare('SELECT * FROM usage_snapshots ORDER BY id DESC LIMIT ?').bind(limit).all();
+      const rows = r.results.map((x) => ({ ...x, data: JSON.parse(x.data) }));
+      return json({ latest: rows[0] || null, history: rows });
+    }
+    if (method === 'POST') {
+      const b = await body(request);
+      const data = normaliseUsage(b);
+      const source = str(b.source || me.who, 'source', LIMITS.source);
+      const row = await db.prepare('INSERT INTO usage_snapshots (source, data) VALUES (?, ?) RETURNING *')
+        .bind(source, JSON.stringify(data)).first();
+      return json({ ...row, data }, 201);
+    }
+  }
 
   // /api/export — everything, for backups
   if (seg[0] === 'export' && method === 'GET') {
@@ -370,10 +391,11 @@ async function createItem(db, b, me) {
   const w = waiting(b.waiting_on || '');
   const source = str(b.source || '', 'source', LIMITS.source);
   const status = b.status === 'done' ? 'done' : 'open';
+  const est = pct(b.estimate_pct, 'estimate_pct');
   const t = now();
-  const item = await db.prepare(`INSERT INTO items (project, title, notes, priority, status, waiting_on, source, created_by, created_at, updated_at, closed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
-    .bind(project, title, notes, pr, status, w, source, me.who, t, t, status === 'done' ? t : null).first();
+  const item = await db.prepare(`INSERT INTO items (project, title, notes, priority, status, waiting_on, source, estimate_pct, created_by, created_at, updated_at, closed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
+    .bind(project, title, notes, pr, status, w, source, est, me.who, t, t, status === 'done' ? t : null).first();
   if (b.comment) {
     await db.prepare('INSERT INTO comments (item_id, author, body) VALUES (?, ?, ?)')
       .bind(item.id, authorFor(me, b.author), str(b.comment, 'comment', LIMITS.body)).run();
@@ -400,6 +422,14 @@ async function updateItem(db, id, b, me) {
   if (b.waiting_on !== undefined) {
     const v = waiting(b.waiting_on);
     if (v !== before.waiting_on) { set.push('waiting_on = ?'); vals.push(v); events.push(v ? `waiting on ${v}` : 'no longer waiting on anyone'); }
+  }
+  if (b.estimate_pct !== undefined) {
+    const v = pct(b.estimate_pct, 'estimate_pct');
+    if (v !== before.estimate_pct) { set.push('estimate_pct = ?'); vals.push(v); events.push(v === null ? 'estimate cleared' : `estimate ~${v}% of a 5-hour window`); }
+  }
+  if (b.spent_pct !== undefined) {
+    const v = pct(b.spent_pct, 'spent_pct');
+    if (v !== before.spent_pct) { set.push('spent_pct = ?'); vals.push(v); events.push(v === null ? 'actual cleared' : `took ${v}% of a 5-hour window`); }
   }
   if (b.source !== undefined) {
     const v = str(b.source, 'source', LIMITS.source);
@@ -446,13 +476,14 @@ async function deleteItem(db, id, me) {
 }
 
 async function summary(db) {
-  const [projects, waitingClaude, waitingAnish, top, recent] = await Promise.all([
+  const [projects, waitingClaude, waitingAnish, top, recent, usage] = await Promise.all([
     listProjects(db, new URL('http://x/')),
-    db.prepare("SELECT id, project, priority, title FROM items WHERE status = 'open' AND waiting_on = 'claude' ORDER BY priority, updated_at DESC").all(),
+    db.prepare("SELECT id, project, priority, title, estimate_pct FROM items WHERE status = 'open' AND waiting_on = 'claude' ORDER BY priority, updated_at DESC").all(),
     db.prepare("SELECT id, project, priority, title FROM items WHERE status = 'open' AND waiting_on = 'anish' ORDER BY priority, updated_at DESC").all(),
     db.prepare("SELECT id, project, priority, title, waiting_on FROM items WHERE status = 'open' AND priority <= 1 ORDER BY priority, updated_at DESC").all(),
     db.prepare(`SELECT c.item_id, i.title, i.project, c.author, c.kind, substr(c.body, 1, 200) AS body, c.created_at
       FROM comments c JOIN items i ON i.id = c.item_id ORDER BY c.id DESC LIMIT 20`).all(),
+    db.prepare('SELECT * FROM usage_snapshots ORDER BY id DESC LIMIT 1').first(),
   ]);
   return {
     generated_at: now(),
@@ -462,7 +493,44 @@ async function summary(db) {
     waiting_on_anish: waitingAnish.results,
     p0_p1: top.results,
     recent_activity: recent.results,
+    usage: usage ? { taken_at: usage.taken_at, source: usage.source, ...JSON.parse(usage.data) } : null,
+    claude_queue_estimate_pct: waitingClaude.results.reduce((n, i) => n + (i.estimate_pct || 0), 0),
+    claude_queue_unestimated: waitingClaude.results.filter((i) => i.estimate_pct === null).length,
   };
+}
+
+// Accepts the whole get_usage result ({plan: {...}, context: {...}}) or just its plan part,
+// keeps only the limit windows and extra usage, and checks the shapes.
+function normaliseUsage(b) {
+  const p = b && typeof b === 'object' ? (b.plan && typeof b.plan === 'object' ? b.plan : b) : null;
+  if (!p || !Array.isArray(p.windows)) throw new HttpError(400, 'expected {plan: {windows: [...]}} from get_usage');
+  if (p.windows.length > 12) throw new HttpError(400, 'too many windows');
+  const windows = p.windows.map((w) => {
+    const used = Number(w.percentUsed);
+    if (!Number.isFinite(used) || used < 0 || used > 1000) throw new HttpError(400, 'percentUsed must be a number');
+    const resetsAt = w.resetsAt ? String(w.resetsAt) : null;
+    if (resetsAt && Number.isNaN(Date.parse(resetsAt))) throw new HttpError(400, 'resetsAt must be a date');
+    return { label: str(String(w.label || 'window'), 'label', 80), percentUsed: used, resetsAt };
+  });
+  const out = { plan: str(String(p.plan || ''), 'plan', 40), status: str(String(p.status || 'ok'), 'status', 40), windows };
+  const x = p.extraUsage;
+  if (x && typeof x === 'object') {
+    out.extraUsage = {
+      enabled: !!x.enabled,
+      percentUsed: Number.isFinite(Number(x.percentUsed)) ? Number(x.percentUsed) : null,
+      spent: x.spent != null ? str(String(x.spent), 'spent', 20) : null,
+      monthlyLimit: x.monthlyLimit != null ? str(String(x.monthlyLimit), 'monthlyLimit', 20) : null,
+      currency: str(String(x.currency || 'USD'), 'currency', 8),
+    };
+  }
+  return out;
+}
+
+function pct(v, field) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 1000) throw new HttpError(400, `${field} is a percent of one 5-hour window (0-1000) or null`);
+  return Math.round(n);
 }
 
 // ---------------------------------------------------------------- helpers

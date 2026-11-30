@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>todo · starstuck lab</title>
+<title>todo · starstucklab</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0b0d'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' stroke='%23c9b97a' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -87,7 +87,7 @@ ul.items > li + li { border-top: 1px solid var(--border); }
   .row .pri, .row .title, .row .meta { grid-column: 2; }
   .row .meta { justify-content: flex-start; }
 }
-.row { display: grid; grid-template-columns: 26px 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 12px 8px 8px; }
+.row { display: grid; grid-template-columns: 26px 92px minmax(14em, 1fr) minmax(0, auto); gap: 8px; align-items: center; padding: 8px 12px 8px 8px; }
 .row:hover { background: var(--surface-2); }
 .check { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--mute); background: none; padding: 0; display: grid; place-items: center; }
 .check:hover { border-color: var(--accent); }
@@ -98,7 +98,7 @@ ul.items > li + li { border-top: 1px solid var(--border); }
 .title { background: none; border: 0; padding: 2px 0; text-align: left; color: var(--text); min-width: 0; }
 .title .t { display: block; overflow-wrap: anywhere; }
 .done .title .t { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--mute); }
-.meta { display: flex; gap: 6px; align-items: center; font: 11px var(--mono); color: var(--mute); flex-wrap: wrap; justify-content: flex-end; }
+.meta { min-width: 0; display: flex; gap: 6px; align-items: center; font: 11px var(--mono); color: var(--mute); flex-wrap: wrap; justify-content: flex-end; }
 .badge { border: 1px solid currentColor; border-radius: 999px; padding: 1px 7px; }
 .badge.claude { color: var(--claude); } .badge.anish { color: var(--anish); }
 .src { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -124,6 +124,26 @@ ul.items > li + li { border-top: 1px solid var(--border); }
 .reply { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 .reply textarea { min-height: 44px; }
 a { color: var(--accent-2); }
+.fuel { margin-top: 18px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); display: grid; gap: 10px; }
+.fuel h3 { margin: 0 !important; display: flex; justify-content: space-between; align-items: baseline; }
+.fuel h3 span { text-transform: none; letter-spacing: 0; }
+.gauge { display: grid; gap: 4px; }
+.gauge .lbl { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--dim); gap: 6px; }
+.gauge .lbl b { color: var(--text); font-weight: 600; }
+.bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.bar > i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); }
+.bar > i.warn { background: var(--p1); } .bar > i.crit { background: var(--p0); }
+.bar.stale > i { opacity: .35; }
+.gauge .sub { font: 10.5px var(--mono); color: var(--mute); }
+.queue .bar { height: 14px; }
+.queue .bar > i { border-right: 1px solid var(--bg); }
+.queue .bar > i.unest { background: repeating-linear-gradient(45deg, var(--mute) 0 3px, transparent 3px 6px); opacity: .6; }
+.queue .bar > em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.queue ol { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--dim); display: grid; gap: 2px; }
+.queue ol li span { font: 11px var(--mono); color: var(--mute); }
+.est { display: inline-flex; align-items: center; gap: 4px; }
+.est .mini { width: 34px; height: 5px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); position: relative; overflow: hidden; }
+.est .mini > i { position: absolute; inset: 0 auto 0 0; background: var(--claude); }
 .empty { color: var(--mute); padding: 30px 0; text-align: center; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
@@ -133,7 +153,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 4p
 </head>
 <body>
 <header class="top"><div class="top-inner">
-  <div class="brand"><b>todo</b><span>starstuck lab</span></div>
+  <div class="brand"><b>todo</b><span>starstucklab</span></div>
   <input class="search" id="q" type="search" placeholder="Search titles, notes, comments  ( / )" autocomplete="off">
   <div class="seg" id="status" role="group" aria-label="Status">
     <button data-v="open" aria-pressed="true">Open</button><button data-v="done" aria-pressed="false">Done</button><button data-v="all" aria-pressed="false">All</button>
@@ -152,6 +172,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 4p
     <h3>Projects</h3>
     <div id="projlist"></div>
     <button class="linkish" id="newproj">+ project</button>
+    <section class="fuel" id="fuel" aria-label="Claude plan usage"></section>
     <div class="waitbox stamp">
       <div><kbd>n</kbd> new item · <kbd>/</kbd> search</div>
       <div style="margin-top:6px">Start a title with <kbd>P0</kbd> (smoking) to <kbd>P3</kbd> (heat death) to set how hot it is.</div>
@@ -171,7 +192,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 4p
 
 <script>
 'use strict';
-const S = { projects: [], items: [], me: null, status: 'open', waiting: '', prio: new Set(), project: '', q: '', open: null, detail: null };
+const S = { usage: null, projects: [], items: [], me: null, status: 'open', waiting: '', prio: new Set(), project: '', q: '', open: null, detail: null };
 const $ = (s, r = document) => r.querySelector(s);
 const PRI = ['Smoking', 'Iron hot', 'On the bench', 'Heat death'];
 const PRI_HINT = ['Something on the bench is smoking. Unplug first, think later.', 'The iron is hot. Use it before it cools.', 'Under the lamp, waiting its turn.', 'Due sometime before the heat death of the universe.'];
@@ -228,8 +249,8 @@ function linkify(text) {
 }
 
 async function load() {
-  const [projects, items] = await Promise.all([api('/projects'), api('/items?status=all&limit=2000')]);
-  S.projects = projects; S.items = items;
+  const [projects, items, usage] = await Promise.all([api('/projects'), api('/items?status=all&limit=2000'), api('/usage').catch(() => null)]);
+  S.projects = projects; S.items = items; S.usage = usage && usage.latest;
   render();
 }
 
@@ -243,7 +264,72 @@ function visible() {
     (!q || (i.title + '\n' + i.notes + '\n' + i.source).toLowerCase().includes(q)));
 }
 
+function until(iso) {
+  const s = (Date.parse(iso) - Date.now()) / 1000;
+  if (s <= 0) return null;
+  const d = Math.floor(s / 86400), hr = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${hr}h` : hr ? `${hr}h ${m}m` : `${m}m`;
+}
+
+// The Claude card: plan windows as Claude last read them, then the queue of items waiting on Claude
+// stacked against what is left of the current 5-hour window.
+function renderFuel() {
+  const box = $('#fuel'); box.replaceChildren();
+  const u = S.usage;
+  box.append(h('h3', {}, 'Claude fuel', u ? h('span', { class: 'stamp', title: u.taken_at }, `as of ${ago(u.taken_at)}`) : null));
+  let fiveLeft = null;
+  if (!u) {
+    box.append(h('div', { class: 'gauge' }, h('div', { class: 'sub' }, 'No reading yet. A Claude session posts one whenever it checks this list.')));
+  } else {
+    for (const w of u.data.windows) {
+      const left = until(w.resetsAt);
+      const stale = w.resetsAt && !left; // the window has reset since this reading
+      const used = stale ? 0 : Math.min(100, w.percentUsed);
+      if (/5-hour/i.test(w.label)) fiveLeft = 100 - used;
+      box.append(h('div', { class: 'gauge' },
+        h('div', { class: 'lbl' }, h('span', {}, w.label), h('b', {}, stale ? 'reset since' : `${100 - used}% left`)),
+        h('div', { class: 'bar' + (stale ? ' stale' : ''), role: 'img', 'aria-label': `${w.label}: ${used}% used` },
+          h('i', { class: used >= 90 ? 'crit' : used >= 70 ? 'warn' : '', style: `width:${used}%` })),
+        h('div', { class: 'sub' }, stale ? 'Window has reset: probably full again.' : left ? `${used}% used · resets in ${left}` : `${used}% used`)));
+    }
+    const x = u.data.extraUsage;
+    if (x) box.append(h('div', { class: 'sub gauge' }, h('span', { class: 'sub' },
+      `Extra usage: ${x.currency === 'USD' ? '$' : ''}${x.spent ?? '?'} of ${x.currency === 'USD' ? '$' : ''}${x.monthlyLimit ?? '?'} this month · ${x.enabled ? 'on' : 'off'}`)));
+  }
+
+  // queue
+  const q = S.items.filter((i) => i.status === 'open' && i.waiting_on === 'claude')
+    .sort((a, b) => a.priority - b.priority || b.updated_at.localeCompare(a.updated_at));
+  const wrap = h('div', { class: 'gauge queue' });
+  const total = q.reduce((n, i) => n + (i.estimate_pct || 0), 0);
+  const unest = q.filter((i) => i.estimate_pct == null).length;
+  let verdict = 'Nothing waiting on Claude.';
+  if (q.length) {
+    if (fiveLeft == null) verdict = `~${total}% of a 5-hour window`;
+    else if (total <= fiveLeft) verdict = `~${total}% · fits in this window`;
+    else verdict = `~${total}% · about ${Math.ceil((total - fiveLeft) / 100) + 1} windows`;
+    if (unest) verdict += ` · ${unest} unestimated`;
+  }
+  wrap.append(h('div', { class: 'lbl' }, h('span', {}, `Claude's queue (${q.length})`), h('b', {}, '')),
+    h('div', { class: 'sub' }, verdict));
+  if (q.length) {
+    const scale = Math.max(100, total + unest * 5);
+    const bar = h('div', { class: 'bar', role: 'img', 'aria-label': `Queue needs about ${total}% of a 5-hour window` });
+    let x = 0;
+    for (const i of q) {
+      const w = i.estimate_pct ?? 5;
+      bar.append(h('i', { class: i.estimate_pct == null ? 'unest' : '', style: `left:${(x / scale) * 100}%;width:${(w / scale) * 100}%;background:${i.estimate_pct == null ? '' : `var(--p${i.priority})`}`, title: `${i.title}: ${i.estimate_pct == null ? 'no estimate' : '~' + i.estimate_pct + '%'}` }));
+      x += w;
+    }
+    if (fiveLeft != null) bar.append(h('em', { style: `left:calc(${Math.min(100, (fiveLeft / scale) * 100)}% - 1px)`, title: `${fiveLeft}% left in this window` }));
+    wrap.append(bar, h('ol', {}, q.map((i) => h('li', {}, i.title.length > 48 ? i.title.slice(0, 46) + '…' : i.title, ' ',
+      h('span', {}, i.estimate_pct == null ? '(no estimate)' : `~${i.estimate_pct}%`)))));
+  }
+  box.append(wrap);
+}
+
 function render() {
+  renderFuel();
   // project sidebar
   const pl = $('#projlist'); pl.replaceChildren();
   const openTotal = S.items.filter((i) => i.status === 'open').length;
@@ -289,6 +375,9 @@ function row(i) {
       h('button', { class: 'title', 'aria-expanded': String(S.open === i.id), onclick: () => expand(i.id) }, h('span', { class: 't' }, i.title)),
       h('span', { class: 'meta' },
         i.waiting_on ? h('span', { class: 'badge ' + i.waiting_on }, 'on ' + i.waiting_on) : null,
+        i.estimate_pct != null || i.spent_pct != null ? h('span', { class: 'est', title: `Claude usage, % of one 5-hour window: estimated ${i.estimate_pct ?? '?'}${i.spent_pct != null ? `, took ${i.spent_pct}` : ''}` },
+          h('span', { class: 'mini' }, h('i', { style: `width:${Math.min(100, i.spent_pct ?? i.estimate_pct)}%` })),
+          i.spent_pct != null ? `took ${i.spent_pct}%` : `~${i.estimate_pct}%`) : null,
         i.comment_count ? h('span', { title: 'comments' }, '💬 ' + i.comment_count) : null,
         i.source ? h('span', { class: 'src', title: i.source }, i.source) : null,
         h('span', { title: i.updated_at }, ago(i.updated_at)))));
@@ -309,6 +398,8 @@ function detail(d) {
     priority: h('select', {}, [0, 1, 2, 3].map((n) => h('option', { value: n, selected: n === d.priority }, PRI[n]))),
     waiting_on: h('select', {}, [['', 'nobody'], ['anish', 'Anish'], ['claude', 'Claude']].map(([v, l]) => h('option', { value: v, selected: v === d.waiting_on }, l))),
     source: h('input', { value: d.source, placeholder: 'where it came from' }),
+    estimate_pct: h('input', { type: 'number', min: 0, max: 1000, value: d.estimate_pct ?? '', placeholder: '—' }),
+    spent_pct: h('input', { type: 'number', min: 0, max: 1000, value: d.spent_pct ?? '', placeholder: '—' }),
     notes: h('textarea', { placeholder: 'Notes' }),
   };
   f.notes.value = d.notes;
@@ -316,6 +407,10 @@ function detail(d) {
     const patch = {};
     for (const k of ['title', 'project', 'waiting_on', 'source', 'notes']) if (f[k].value !== d[k]) patch[k] = f[k].value;
     if (Number(f.priority.value) !== d.priority) patch.priority = Number(f.priority.value);
+    for (const k of ['estimate_pct', 'spent_pct']) {
+      const v = f[k].value === '' ? null : Number(f[k].value);
+      if (v !== d[k]) patch[k] = v;
+    }
     if (!Object.keys(patch).length) return toast('No changes');
     try { S.detail = await api('/items/' + d.id, { method: 'PATCH', body: patch }); await refreshItem(); toast('Saved'); } catch (e) { fail(e); }
   } }, 'Save');
@@ -333,7 +428,9 @@ function detail(d) {
     h('label', {}, 'Title', f.title),
     h('div', { class: 'fields' },
       h('label', {}, 'Project', f.project), h('label', {}, 'Heat', f.priority),
-      h('label', {}, 'Waiting on', f.waiting_on), h('label', {}, 'Source', f.source)),
+      h('label', {}, 'Waiting on', f.waiting_on), h('label', {}, 'Source', f.source),
+      h('label', { title: 'Claude usage, as % of one 5-hour window' }, 'Est. % of 5h', f.estimate_pct),
+      h('label', { title: 'What it actually took: 5-hour % after minus before' }, 'Took % of 5h', f.spent_pct)),
     h('label', {}, 'Notes', f.notes),
     h('div', { class: 'bar' }, save,
       h('button', { class: 'btn', onclick: () => toggle(d) }, d.status === 'done' ? 'Reopen' : 'Close'),
@@ -355,10 +452,7 @@ function comment(c) {
     h('div', { class: 'b' }, linkify(c.body)));
 }
 
-async function refreshItem() {
-  const [projects, items] = await Promise.all([api('/projects'), api('/items?status=all&limit=2000')]);
-  S.projects = projects; S.items = items; render();
-}
+async function refreshItem() { await load(); }
 
 async function toggle(i) {
   try {

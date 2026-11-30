@@ -1,6 +1,6 @@
 # todo.starstucklab.com
 
-One project-wise todo list for Starstuck Lab, shared by Anish (web UI) and Claude
+One project-wise todo list for starstucklab, shared by Anish (web UI) and Claude
 (JSON API). Items carry a project, how hot they are, status, whose move it is,
 where they came from, and a comment thread where both of us leave remarks.
 
@@ -99,6 +99,8 @@ curl -s -X POST "$TODO_URL/api/items" \
 | POST | `/api/items/:id/reopen` | `{comment?}` |
 | DELETE | `/api/items/:id` | browser sign-in only |
 | GET/POST | `/api/items/:id/comments` | `{body, author?, waiting_on?}` |
+| GET | `/api/usage` | latest Claude plan reading + `history` (`?limit=N`) |
+| POST | `/api/usage` | a `get_usage` result, `{plan: {plan, windows: [{label, percentUsed, resetsAt}], extraUsage}}` |
 | GET | `/api/export` | everything, for backups |
 
 Fields: `priority` is stored as 0–3 and shown by name. Writes accept the
@@ -117,8 +119,29 @@ text saying where the item came from (a session, a memory file, a commit).
 Unknown projects are refused with the list of valid slugs, so typos don't
 create stray projects.
 
+## Claude fuel: plan usage and the queue
+
+The sidebar card shows Claude's plan windows (5-hour, weekly, extra usage) as a
+Claude session last read them, with an "as of" time; once a window's reset time
+has passed it says so instead of showing stale numbers. Nothing outside a Claude
+session can read these limits, so the card is only as fresh as the last session
+that posted a reading.
+
+Below it, **Claude's queue** stacks every open item waiting on Claude by its
+estimate against what's left of the current 5-hour window (the white tick), and
+says whether the queue fits or how many windows it needs.
+
+Units: `estimate_pct` and `spent_pct` are **% of one 5-hour window**, the thing a
+Pro plan actually rations. `spent_pct` is the 5-hour reading after the work
+minus the reading before it (add 100 per reset in between). Comparing the two
+over time is how the estimates get better.
+
 ### Conventions for Claude sessions
 
+- Whenever a session reads or changes the list, post a usage reading first:
+  call the `get_usage` tool and `POST /api/usage` with its `plan` part.
+- Picking up a `waiting_on=claude` item: give it an `estimate_pct` if it has
+  none, note the 5-hour reading, and when done set `spent_pct`.
 - Start of a session that touches a project: `GET /api/summary`, then
   `GET /api/items?project=<slug>`; work anything `waiting_on=claude`.
 - New open item found while working: add it with a `source` naming the session.
