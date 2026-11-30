@@ -1,0 +1,12 @@
+{
+  "name": "starstucklab-todo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "db:local": "wrangler d1 migrations apply starstucklab-todo --local",
+    "db:remote": "wrangler d1 migrations apply starstucklab-todo --remote",
+    "test": "node --test test/",
+    "deploy": "wrangler deploy"
+  }
+}

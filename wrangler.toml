@@ -1,0 +1,31 @@
+# todo.starstucklab.com — Worker + D1, behind Cloudflare Access.
+name = "starstucklab-todo"
+main = "src/index.js"
+compatibility_date = "2026-05-01"
+workers_dev = false          # no *.workers.dev URL: the only way in is through Access
+preview_urls = false
+
+routes = [
+  { pattern = "todo.starstucklab.com", custom_domain = true },
+]
+
+rules = [
+  { type = "Text", globs = ["**/*.html"], fallthrough = false },
+]
+
+[observability]
+enabled = true
+
+[vars]
+# Filled in once the Access application exists (Zero Trust -> Access -> Applications).
+# Until both are set the Worker answers 401 to everything (fails closed).
+ACCESS_TEAM_DOMAIN = "damp-frog-65f7.cloudflareaccess.com"
+ACCESS_AUD = "cea707ba6037f87e7e3e1138dc995a535cdab38631edb8cf76bfd97ec77d02d4"
+OWNER_NAME = "anish"
+# OWNER_EMAIL is a secret: `wrangler secret put OWNER_EMAIL`
+
+[[d1_databases]]
+binding = "DB"
+database_name = "starstucklab-todo"
+database_id = "30a09bb2-c2a9-43aa-9f18-883912dd1866"
+migrations_dir = "migrations"
