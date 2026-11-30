@@ -138,6 +138,10 @@ over time is how the estimates get better.
 
 ### Conventions for Claude sessions
 
+- Items are numbered like GitHub issues. Refer to them as `#12` in comments
+  (the page turns that into a link) and link them as
+  `https://todo.starstucklab.com/#12`, which opens that item.
+
 - Whenever a session reads or changes the list, post a usage reading first:
   call the `get_usage` tool and `POST /api/usage` with its `plan` part.
 - Picking up a `waiting_on=claude` item: give it an `estimate_pct` if it has

@@ -101,6 +101,9 @@ ul.items > li + li { border-top: 1px solid var(--border); }
 .meta { min-width: 0; display: flex; gap: 6px; align-items: center; font: 11px var(--mono); color: var(--mute); flex-wrap: wrap; justify-content: flex-end; }
 .badge { border: 1px solid currentColor; border-radius: 999px; padding: 1px 7px; }
 .badge.claude { color: var(--claude); } .badge.anish { color: var(--anish); }
+.num { color: var(--dim); }
+a.ref { color: var(--accent); text-decoration: none; font-family: var(--mono); font-size: .92em; }
+a.ref:hover { text-decoration: underline; }
 .src { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .detail { padding: 4px 14px 16px 76px; display: grid; gap: 10px; background: var(--surface-2); border-top: 1px dashed var(--border); }
@@ -157,7 +160,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 4p
 <body>
 <header class="top"><div class="top-inner">
   <div class="brand"><b>todo</b><span>starstucklab</span></div>
-  <input class="search" id="q" type="search" placeholder="Search titles, notes, comments  ( / )" autocomplete="off">
+  <input class="search" id="q" type="search" placeholder="Search, or #12 for an item  ( / )" autocomplete="off">
   <div class="seg" id="status" role="group" aria-label="Status">
     <button data-v="open" aria-pressed="true">Open</button><button data-v="done" aria-pressed="false">Done</button><button data-v="all" aria-pressed="false">All</button>
   </div>
@@ -241,11 +244,21 @@ function ago(iso) {
 // Text with bare URLs turned into links; everything else stays text.
 function linkify(text) {
   const frag = document.createDocumentFragment();
-  const re = /https?:\/\/[^\s<>"')]+/g; let last = 0, m;
+  // URLs become links; #12 becomes a link to item 12 (like GitHub issue references).
+  const re = /https?:\/\/[^\s<>"')]+|(^|[^\w&#])#(\d+)\b/g; let last = 0, m;
   while ((m = re.exec(text))) {
-    frag.append(text.slice(last, m.index));
-    frag.append(h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer' }, m[0]));
-    last = m.index + m[0].length;
+    if (m[2]) {
+      const start = m.index + m[1].length, n = Number(m[2]);
+      frag.append(text.slice(last, start));
+      frag.append(h('a', { href: '#' + n, class: 'ref', onclick: (e) => { e.preventDefault(); openItem(n); } }, '#' + n));
+      last = start + 1 + m[2].length;
+    } else {
+      const url = m[0].replace(/[.,;:!?]+$/, ''); // a sentence's full stop is not part of the link
+      frag.append(text.slice(last, m.index));
+      frag.append(h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url));
+      last = m.index + url.length;
+      re.lastIndex = last;
+    }
   }
   frag.append(text.slice(last));
   return frag;
@@ -258,7 +271,9 @@ async function load() {
 }
 
 function visible() {
-  const q = S.q.toLowerCase();
+  const q = S.q.toLowerCase().trim();
+  const num = /^#?(\d+)$/.exec(q);
+  if (num) return S.items.filter((i) => i.id === Number(num[1])); // "#12" finds item 12, open or closed
   return S.items.filter((i) =>
     (S.status === 'all' || i.status === S.status) &&
     (!S.project || i.project === S.project) &&
@@ -377,6 +392,7 @@ function row(i) {
       h('span', { class: 'pri p' + i.priority, title: PRI_HINT[i.priority] }, PRI[i.priority]),
       h('button', { class: 'title', 'aria-expanded': String(S.open === i.id), onclick: () => expand(i.id) }, h('span', { class: 't' }, i.title)),
       h('span', { class: 'meta' },
+        h('span', { class: 'num' }, '#' + i.id),
         i.waiting_on ? h('span', { class: 'badge ' + i.waiting_on }, 'on ' + i.waiting_on) : null,
         i.estimate_pct != null || i.spent_pct != null ? h('span', { class: 'est', title: `Claude usage, % of one 5-hour window: estimated ${i.estimate_pct ?? '?'}${i.spent_pct != null ? `, took ${i.spent_pct}` : ''}` },
           h('span', { class: 'mini' }, h('i', { style: `width:${Math.min(100, i.spent_pct ?? i.estimate_pct)}%` })),
@@ -389,8 +405,13 @@ function row(i) {
 }
 
 async function expand(id) {
-  if (S.open === id) { S.open = null; S.detail = null; render(); return; }
+  if (S.open === id) {
+    S.open = null; S.detail = null; render();
+    history.replaceState(null, '', location.pathname + location.search);
+    return;
+  }
   S.open = id;
+  history.replaceState(null, '', '#' + id);
   try { S.detail = await api('/items/' + id); render(); } catch (e) { fail(e); }
 }
 
@@ -529,7 +550,19 @@ document.addEventListener('keydown', (e) => {
 });
 
 api('/whoami').then((me) => { S.me = me; $('#who').textContent = 'signed in as ' + me.who; }).catch(() => {});
-load().catch(fail);
+// Show one item by number: used by #12 links in comments and by todo.starstucklab.com/#12.
+async function openItem(n) {
+  if (!S.items.some((i) => i.id === n)) return toast(`No item #${n}`, true);
+  S.q = '#' + n; $('#q').value = S.q; S.project = '';
+  S.open = null;
+  await expand(n);
+  const row = document.querySelector(`li[data-id="${n}"]`);
+  if (row) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+const hashItem = () => { const m = /^#(\d+)$/.exec(location.hash); return m ? Number(m[1]) : null; };
+window.addEventListener('hashchange', () => { const n = hashItem(); if (n && n !== S.open) openItem(n); });
+
+load().then(() => { const n = hashItem(); if (n) openItem(n); }).catch(fail);
 </script>
 </body>
 </html>
