@@ -130,15 +130,15 @@ a { color: var(--accent-2); }
 .gauge { display: grid; gap: 4px; }
 .gauge .lbl { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--dim); gap: 6px; }
 .gauge .lbl b { color: var(--text); font-weight: 600; }
-.bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
-.bar > i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); }
-.bar > i.warn { background: var(--p1); } .bar > i.crit { background: var(--p0); }
-.bar.stale > i { opacity: .35; }
+.meter { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.meter > i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); }
+.meter > i.warn { background: var(--p1); } .meter > i.crit { background: var(--p0); }
+.meter.stale > i { opacity: .35; }
 .gauge .sub { font: 10.5px var(--mono); color: var(--mute); }
-.queue .bar { height: 14px; }
-.queue .bar > i { border-right: 1px solid var(--bg); }
-.queue .bar > i.unest { background: repeating-linear-gradient(45deg, var(--mute) 0 3px, transparent 3px 6px); opacity: .6; }
-.queue .bar > em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.queue .meter { height: 14px; }
+.queue .meter > i { border-right: 1px solid var(--bg); }
+.queue .meter > i.unest { background: repeating-linear-gradient(45deg, var(--mute) 0 3px, transparent 3px 6px); opacity: .6; }
+.queue .meter > em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
 .queue ol { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--dim); display: grid; gap: 2px; }
 .queue ol li span { font: 11px var(--mono); color: var(--mute); }
 .est { display: inline-flex; align-items: center; gap: 4px; }
@@ -288,7 +288,7 @@ function renderFuel() {
       if (/5-hour/i.test(w.label)) fiveLeft = 100 - used;
       box.append(h('div', { class: 'gauge' },
         h('div', { class: 'lbl' }, h('span', {}, w.label), h('b', {}, stale ? 'reset since' : `${100 - used}% left`)),
-        h('div', { class: 'bar' + (stale ? ' stale' : ''), role: 'img', 'aria-label': `${w.label}: ${used}% used` },
+        h('div', { class: 'meter' + (stale ? ' stale' : ''), role: 'img', 'aria-label': `${w.label}: ${used}% used` },
           h('i', { class: used >= 90 ? 'crit' : used >= 70 ? 'warn' : '', style: `width:${used}%` })),
         h('div', { class: 'sub' }, stale ? 'Window has reset: probably full again.' : left ? `${used}% used · resets in ${left}` : `${used}% used`)));
     }
@@ -314,7 +314,7 @@ function renderFuel() {
     h('div', { class: 'sub' }, verdict));
   if (q.length) {
     const scale = Math.max(100, total + unest * 5);
-    const bar = h('div', { class: 'bar', role: 'img', 'aria-label': `Queue needs about ${total}% of a 5-hour window` });
+    const bar = h('div', { class: 'meter', role: 'img', 'aria-label': `Queue needs about ${total}% of a 5-hour window` });
     let x = 0;
     for (const i of q) {
       const w = i.estimate_pct ?? 5;
